@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<JUCERPROJECT id="E4CsO0" name="DemoGUI" projectType="guiapp" useAppConfig="0"
+              addUsingNamespaceToJuceHeader="0" jucerFormatVersion="1">
+  <MAINGROUP id="I7s0Hq" name="DemoGUI">
+    <GROUP id="{9ECBDA27-902E-3F24-A763-6F7987E23E53}" name="Source">
+      <GROUP id="{95AB31C3-A02E-5C90-69C4-F49A8EF931EF}" name="Meters">
+        <FILE id="wb9iPG" name="VUMeter.cpp" compile="1" resource="0" file="Source/VUMeter.cpp"/>
+        <FILE id="eChSmS" name="VUMeter.h" compile="0" resource="0" file="Source/VUMeter.h"/>
+      </GROUP>
+      <GROUP id="{14938547-0AC7-2C63-279F-068FD76D3B4A}" name="Modules">
+        <FILE id="gN03mX" name="DelayModule.cpp" compile="1" resource="0" file="Source/DelayModule.cpp"/>
+        <FILE id="gIifuB" name="DelayModule.h" compile="0" resource="0" file="Source/DelayModule.h"/>
+        <FILE id="kGBuIT" name="GainModule.cpp" compile="1" resource="0" file="Source/GainModule.cpp"/>
+        <FILE id="YswhqA" name="GainModule.h" compile="0" resource="0" file="Source/GainModule.h"/>
+      </GROUP>
+      <GROUP id="{4E8795D6-9251-157B-6995-004F76A6965F}" name="Filters">
+        <FILE id="MbCwOn" name="HighPass.cpp" compile="1" resource="0" file="Source/HighPass.cpp"/>
+        <FILE id="HKyMjt" name="HighPass.h" compile="0" resource="0" file="Source/HighPass.h"/>
+        <FILE id="f3uHhc" name="LowPass.cpp" compile="1" resource="0" file="Source/LowPass.cpp"/>
+        <FILE id="Qk7ZMd" name="LowPass.h" compile="0" resource="0" file="Source/LowPass.h"/>
+      </GROUP>
+      <GROUP id="{831DAFE8-ECA5-4C5F-44D4-156AC6F39A01}" name="Controls">
+        <FILE id="vi2EcK" name="CompressorSliders.cpp" compile="1" resource="0"
+              file="Source/CompressorSliders.cpp"/>
+        <FILE id="VRUjJ7" name="CompressorSliders.h" compile="0" resource="0"
+              file="Source/CompressorSliders.h"/>
+        <FILE id="dLR7Qn" name="EQKnobs.cpp" compile="1" resource="0" file="Source/EQKnobs.cpp"/>
+        <FILE id="vbSIqr" name="EQKnobs.h" compile="0" resource="0" file="Source/EQKnobs.h"/>
+      </GROUP>
+      <GROUP id="{51BE3DD2-9B98-9664-327E-E77203A1AACD}" name="Graphs">
+        <FILE id="Zu5pRF" name="CompressorGraph.cpp" compile="1" resource="0"
+              file="Source/CompressorGraph.cpp"/>
+        <FILE id="dR8lLU" name="CompressorGraph.h" compile="0" resource="0"
+              file="Source/CompressorGraph.h"/>
+        <FILE id="z9EEdu" name="EQGraph.cpp" compile="1" resource="0" file="Source/EQGraph.cpp"/>
+        <FILE id="VyDYbD" name="EQGraph.h" compile="0" resource="0" file="Source/EQGraph.h"/>
+      </GROUP>
+      <GROUP id="{D6D710E3-80E0-D754-7F1C-D1A3AB7CEDAF}" name="Pages">
+        <FILE id="qNGqGq" name="HomePage.cpp" compile="1" resource="0" file="Source/Pages/HomePage.cpp"/>
+        <FILE id="DYdo2O" name="HomePage.h" compile="0" resource="0" file="Source/Pages/HomePage.h"/>
+      </GROUP>
+      <GROUP id="{621371BD-C864-360F-CE1B-75B710A44530}" name="Components">
+        <FILE id="DF7n8P" name="ButtonComponent.cpp" compile="1" resource="0"
+              file="Source/Components/ButtonComponent.cpp"/>
+        <FILE id="c7hFkH" name="ButtonComponent.h" compile="0" resource="0"
+              file="Source/Components/ButtonComponent.h"/>
+      </GROUP>
+      <FILE id="JgbrWH" name="Main.cpp" compile="1" resource="0" file="Source/Main.cpp"/>
+      <FILE id="Hv0HQT" name="MainComponent.h" compile="0" resource="0" file="Source/MainComponent.h"/>
+      <FILE id="epjCyd" name="MainComponent.cpp" compile="1" resource="0"
+            file="Source/MainComponent.cpp"/>
+    </GROUP>
+  </MAINGROUP>
+  <MODULES>
+    <MODULE id="juce_audio_basics" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_core" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_data_structures" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_events" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_graphics" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_gui_basics" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+  </MODULES>
+  <JUCEOPTIONS JUCE_STRICT_REFCOUNTEDPOINTER="1"/>
+  <EXPORTFORMATS>
+    <VS2026 targetFolder="Builds/VisualStudio2026">
+      <CONFIGURATIONS>
+        <CONFIGURATION isDebug="1" name="Debug" targetName="DemoGUI"/>
+        <CONFIGURATION isDebug="0" name="Release" targetName="DemoGUI"/>
+      </CONFIGURATIONS>
+      <MODULEPATHS>
+        <MODULEPATH id="juce_audio_basics" path="../../../../../juce-8.0.12-windows/JUCE/modules"/>
+        <MODULEPATH id="juce_core" path="../../../../../juce-8.0.12-windows/JUCE/modules"/>
+        <MODULEPATH id="juce_data_structures" path="../../../../../juce-8.0.12-windows/JUCE/modules"/>
+        <MODULEPATH id="juce_events" path="../../../../../juce-8.0.12-windows/JUCE/modules"/>
+        <MODULEPATH id="juce_graphics" path="../../../../../juce-8.0.12-windows/JUCE/modules"/>
+        <MODULEPATH id="juce_gui_basics" path="../../../../../juce-8.0.12-windows/JUCE/modules"/>
+      </MODULEPATHS>
+    </VS2026>
+  </EXPORTFORMATS>
+</JUCERPROJECT>

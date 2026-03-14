@@ -1,0 +1,284 @@
+#include "MainComponent.h"
+#include "Pages/HomePage.h"
+
+//==============================================================================
+MainComponent::MainComponent()
+{
+    in1Page = std::make_unique<HomePageView>();
+    in1Page->setChannelName("In 1");
+    in1Page->setOutputMode(false);
+    in1Page->onStateChanged = [this] { handleInputLinkChange(in1Page.get()); };
+    addAndMakeVisible(*in1Page);
+
+    in2Page = std::make_unique<HomePageView>();
+    in2Page->setChannelName("In 2");
+    in2Page->setOutputMode(false);
+    in2Page->onStateChanged = [this] { handleInputLinkChange(in2Page.get()); };
+    addAndMakeVisible(*in2Page);
+
+    out1Page = std::make_unique<HomePageView>();
+    out1Page->setChannelName("Out 1");
+    out1Page->setOutputMode(true);
+    out1Page->onStateChanged = [this] { handleOutputLinkChange(out1Page.get()); };
+    addAndMakeVisible(*out1Page);
+
+    out2Page = std::make_unique<HomePageView>();
+    out2Page->setChannelName("Out 2");
+    out2Page->setOutputMode(true);
+    out2Page->onStateChanged = [this] { handleOutputLinkChange(out2Page.get()); };
+    addAndMakeVisible(*out2Page);
+
+    out3Page = std::make_unique<HomePageView>();
+    out3Page->setChannelName("Out 3");
+    out3Page->setOutputMode(true);
+    out3Page->onStateChanged = [this] { handleOutputLinkChange(out3Page.get()); };
+    addAndMakeVisible(*out3Page);
+
+    out4Page = std::make_unique<HomePageView>();
+    out4Page->setChannelName("Out 4");
+    out4Page->setOutputMode(true);
+    out4Page->onStateChanged = [this] { handleOutputLinkChange(out4Page.get()); };
+    addAndMakeVisible(*out4Page);
+
+    topMenu = std::make_unique<juce::ComboBox>();
+    topMenu->addItem("Preset A", 1);
+    topMenu->addItem("Preset B", 2);
+    topMenu->setSelectedId(1);
+    topMenu->setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff26323d));
+    topMenu->setColour(juce::ComboBox::textColourId, juce::Colours::white);
+    topMenu->setColour(juce::ComboBox::outlineColourId, juce::Colour(0xff5d6670));
+    addAndMakeVisible(*topMenu);
+
+    linkLabel.setColour(juce::Label::textColourId, juce::Colours::white.withAlpha(0.75f));
+    linkLabel.setJustificationType(juce::Justification::centredLeft);
+    linkLabel.setFont(juce::FontOptions(12.0f));
+    addAndMakeVisible(linkLabel);
+
+    auto setupLinkButton = [this](juce::ToggleButton& b)
+    {
+        b.setColour(juce::ToggleButton::textColourId, juce::Colours::white);
+        b.setColour(juce::ToggleButton::tickColourId, juce::Colour(0xffff5f1f));
+        addAndMakeVisible(b);
+    };
+
+    setupLinkButton(linkIn1Button);
+    setupLinkButton(linkIn2Button);
+    setupLinkButton(linkOut1Button);
+    setupLinkButton(linkOut2Button);
+    setupLinkButton(linkOut3Button);
+    setupLinkButton(linkOut4Button);
+
+    auto syncInputsNow = [this]
+    {
+        if (linkIn1Button.getToggleState() && linkIn2Button.getToggleState() && in1Page && in2Page)
+            in2Page->applyLinkState(in1Page->getLinkState());
+    };
+
+    auto syncOutputsNow = [this]
+    {
+        std::vector<HomePageView*> selected;
+        if (linkOut1Button.getToggleState() && out1Page) selected.push_back(out1Page.get());
+        if (linkOut2Button.getToggleState() && out2Page) selected.push_back(out2Page.get());
+        if (linkOut3Button.getToggleState() && out3Page) selected.push_back(out3Page.get());
+        if (linkOut4Button.getToggleState() && out4Page) selected.push_back(out4Page.get());
+
+        if (selected.size() < 2)
+            return;
+
+        HomePageView* source = selected.front();
+        if (selectedTab == Tab::out1 && linkOut1Button.getToggleState()) source = out1Page.get();
+        if (selectedTab == Tab::out2 && linkOut2Button.getToggleState()) source = out2Page.get();
+        if (selectedTab == Tab::out3 && linkOut3Button.getToggleState()) source = out3Page.get();
+        if (selectedTab == Tab::out4 && linkOut4Button.getToggleState()) source = out4Page.get();
+
+        const auto state = source->getLinkState();
+        for (auto* page : selected)
+            if (page != source) page->applyLinkState(state);
+    };
+
+    linkIn1Button.onClick = [syncInputsNow] { syncInputsNow(); };
+    linkIn2Button.onClick = [syncInputsNow] { syncInputsNow(); };
+    linkOut1Button.onClick = [syncOutputsNow] { syncOutputsNow(); };
+    linkOut2Button.onClick = [syncOutputsNow] { syncOutputsNow(); };
+    linkOut3Button.onClick = [syncOutputsNow] { syncOutputsNow(); };
+    linkOut4Button.onClick = [syncOutputsNow] { syncOutputsNow(); };
+
+    linkIn1Button.setToggleState(true, juce::dontSendNotification);
+    linkIn2Button.setToggleState(true, juce::dontSendNotification);
+
+    placeholderLabel.setJustificationType(juce::Justification::centred);
+    placeholderLabel.setFont(juce::FontOptions(22.0f));
+    placeholderLabel.setColour(juce::Label::textColourId, juce::Colours::white.withAlpha(0.7f));
+    addAndMakeVisible(placeholderLabel);
+
+    createTabs();
+    selectTab(Tab::in1);
+
+    setSize(1280, 720);
+}
+
+void MainComponent::paint(juce::Graphics& g)
+{
+    g.fillAll(juce::Colour(0xff04070c));
+
+    auto topBar = getLocalBounds().removeFromTop(32);
+    g.setColour(juce::Colour(0xff1f2a33));
+    g.fillRect(topBar);
+
+    g.setColour(juce::Colours::white);
+    g.setFont(juce::FontOptions(16.0f));
+    g.drawText("AtomiKontrol", 10, 0, 140, 32, juce::Justification::centredLeft);
+
+    g.setColour(juce::Colour(0xff2a3945));
+    g.drawLine(0.0f, 32.0f, (float)getWidth(), 32.0f, 1.0f);
+}
+
+void MainComponent::resized()
+{
+    auto bounds = getLocalBounds();
+    auto topBar = bounds.removeFromTop(32);
+
+    auto leftForTabs = topBar.removeFromLeft(560);
+    leftForTabs.removeFromLeft(4);
+
+    const int tabWidth = 68;
+    for (int i = 0; i < tabs.size(); ++i)
+    {
+        if (tabs[i] != nullptr)
+            tabs[i]->setBounds(leftForTabs.removeFromLeft(tabWidth).reduced(1, 0));
+    }
+
+    auto presetArea = topBar.removeFromRight(96);
+    if (topMenu != nullptr)
+        topMenu->setBounds(presetArea.reduced(2));
+
+    auto linkArea = topBar.reduced(2, 3);
+    linkLabel.setBounds(linkArea.removeFromLeft(28));
+    linkIn1Button.setBounds(linkArea.removeFromLeft(44));
+    linkIn2Button.setBounds(linkArea.removeFromLeft(44));
+    linkOut1Button.setBounds(linkArea.removeFromLeft(52));
+    linkOut2Button.setBounds(linkArea.removeFromLeft(52));
+    linkOut3Button.setBounds(linkArea.removeFromLeft(52));
+    linkOut4Button.setBounds(linkArea.removeFromLeft(52));
+
+    if (in1Page != nullptr)  in1Page->setBounds(bounds);
+    if (in2Page != nullptr)  in2Page->setBounds(bounds);
+    if (out1Page != nullptr) out1Page->setBounds(bounds);
+    if (out2Page != nullptr) out2Page->setBounds(bounds);
+    if (out3Page != nullptr) out3Page->setBounds(bounds);
+    if (out4Page != nullptr) out4Page->setBounds(bounds);
+
+    placeholderLabel.setBounds(bounds);
+}
+
+void MainComponent::createTabs()
+{
+    struct TabInfo { juce::String name; Tab tab; };
+    const std::array<TabInfo, 7> defs
+    {{
+        { "Overview", Tab::overview },
+        { "In 1", Tab::in1 },
+        { "In 2", Tab::in2 },
+        { "Out 1", Tab::out1 },
+        { "Out 2", Tab::out2 },
+        { "Out 3", Tab::out3 },
+        { "Out 4", Tab::out4 }
+    }};
+
+    for (const auto& d : defs)
+    {
+        auto* b = tabs.add (new ButtonComponent());
+        b->setText (d.name);
+        b->onClick = [this, tab = d.tab]
+        {
+            selectTab (tab);
+        };
+        addAndMakeVisible (b);
+    }
+}
+
+void MainComponent::selectTab(Tab tab)
+{
+    selectedTab = tab;
+
+    const bool showIn1 = (tab == Tab::in1);
+    const bool showIn2 = (tab == Tab::in2);
+    const bool showOut1 = (tab == Tab::out1);
+    const bool showOut2 = (tab == Tab::out2);
+    const bool showOut3 = (tab == Tab::out3);
+    const bool showOut4 = (tab == Tab::out4);
+
+    in1Page->setVisible(showIn1);
+    in2Page->setVisible(showIn2);
+    out1Page->setVisible(showOut1);
+    out2Page->setVisible(showOut2);
+    out3Page->setVisible(showOut3);
+    out4Page->setVisible(showOut4);
+
+    if (tab == Tab::overview)
+        placeholderLabel.setText("Wooooo", juce::dontSendNotification);
+    else
+        placeholderLabel.setText({}, juce::dontSendNotification);
+
+    placeholderLabel.setVisible(!(showIn1 || showIn2 || showOut1 || showOut2 || showOut3 || showOut4));
+
+    updateTabStates();
+}
+
+void MainComponent::updateTabStates()
+{
+    for (int i = 0; i < tabs.size(); ++i)
+    {
+        const auto tab = static_cast<Tab> (i);
+        tabs[i]->setActive (tab == selectedTab);
+    }
+}
+
+void MainComponent::handleInputLinkChange(HomePageView* source)
+{
+    if (isSyncingLinks)
+        return;
+
+    if (!(linkIn1Button.getToggleState() && linkIn2Button.getToggleState()))
+        return;
+
+    auto* target = (source == in1Page.get()) ? in2Page.get() : in1Page.get();
+    if (target == nullptr)
+        return;
+
+    isSyncingLinks = true;
+    target->applyLinkState(source->getLinkState());
+    isSyncingLinks = false;
+}
+
+void MainComponent::handleOutputLinkChange(HomePageView* source)
+{
+    if (isSyncingLinks)
+        return;
+
+    const bool sourceEnabled = (source == out1Page.get() && linkOut1Button.getToggleState())
+                            || (source == out2Page.get() && linkOut2Button.getToggleState())
+                            || (source == out3Page.get() && linkOut3Button.getToggleState())
+                            || (source == out4Page.get() && linkOut4Button.getToggleState());
+
+    if (!sourceEnabled)
+        return;
+
+    std::vector<HomePageView*> selected;
+    if (linkOut1Button.getToggleState() && out1Page) selected.push_back(out1Page.get());
+    if (linkOut2Button.getToggleState() && out2Page) selected.push_back(out2Page.get());
+    if (linkOut3Button.getToggleState() && out3Page) selected.push_back(out3Page.get());
+    if (linkOut4Button.getToggleState() && out4Page) selected.push_back(out4Page.get());
+
+    if (selected.size() < 2)
+        return;
+
+    const auto state = source->getLinkState();
+    isSyncingLinks = true;
+    for (auto* page : selected)
+    {
+        if (page != source)
+            page->applyLinkState(state);
+    }
+    isSyncingLinks = false;
+}

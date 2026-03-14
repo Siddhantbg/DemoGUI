@@ -1,0 +1,55 @@
+# Visual Studio
+.vs/
+*.VC.db
+*.VC.opendb
+*.suo
+*.user
+*.userprefs
+*.userosscache
+*.sln.docstates
+
+# Build outputs
+[Bb]uild/
+[Bb]uilds/**/[Dd]ebug/
+[Bb]uilds/**/[Rr]elease/
+[Bb]uilds/**/x64/
+[Bb]uilds/**/x86/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Mm]64/
+ipch/
+obj/
+bin/
+
+# MSVC intermediate files
+*.obj
+*.pch
+*.pdb
+*.ilk
+*.idb
+*.iobj
+*.ipdb
+*.tlog
+*.lastbuildstate
+*.recipe
+*.log
+*.tmp
+*.cache
+*.aps
+
+# Test and profiling artifacts
+*.coverage
+*.gcda
+*.gcno
+*.profraw
+*.profdata
+
+# JUCE generated runtime artifacts
+*.jucer.backup
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
