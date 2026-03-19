@@ -2,6 +2,8 @@
 
 #include <JuceHeader.h>
 #include <array>
+#include <atomic>
+#include "../Components/CustomKnobLookAndFeel.h"
 
 class HomePageView : public juce::Component,
                      private juce::Timer
@@ -25,6 +27,11 @@ public:
     HomePageView();
     void paint(juce::Graphics&) override;
     void resized() override;
+    void mouseDown(const juce::MouseEvent& event) override;
+    void mouseDrag(const juce::MouseEvent& event) override;
+    void mouseUp(const juce::MouseEvent& event) override;
+    void mouseMove(const juce::MouseEvent& event) override;
+    void mouseExit(const juce::MouseEvent& event) override;
     void setChannelName(const juce::String& name);
     void setOutputMode(bool isOutput);
 
@@ -33,17 +40,29 @@ public:
 
     std::function<void()> onStateChanged;
 
+    // Allow attaching an external shared-meter source (atomic floats updated from audio thread)
+    void attachExternalMeterSource(std::array<std::atomic<float>, 6>* source) noexcept { externalMeterSource = source; }
+
 private:
     static constexpr int numBands = 7;
     juce::String channelName { "In 1" };
     bool outputMode { false };
     bool isApplyingLinkedState { false };
 
+    static CustomKnobLookAndFeel& getCustomKnobLF()
+    {
+        static CustomKnobLookAndFeel customLF;
+        return customLF;
+    }
+
     juce::Slider gainSlider;
     juce::Slider delaySlider;
     juce::OwnedArray<juce::Rectangle<int>> meterRects;
 
     std::array<float, 6> meterLevels { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+    // Optional external meter source (atomics updated by audio thread)
+    std::array<std::atomic<float>, 6>* externalMeterSource { nullptr };
+
     juce::AudioBuffer<float> delayLineBuffer;
     int delayWritePos { 0 };
     double signalPhase { 0.0 };
@@ -68,6 +87,8 @@ private:
     bool eqAllBypassed { false };
 
     std::array<float, numBands> eqCutoffs { 20.0f, 100.0f, 250.0f, 1000.0f, 6000.0f, 10000.0f, 14000.0f };
+    int activeEqBand { -1 };
+    int hoverEqBand { -1 };
 
     juce::Label hpfLabel { {}, "HPF" };
     juce::ComboBox hpfSlopeBox;
@@ -83,6 +104,12 @@ private:
     void setupVerticalSlider(juce::Slider& s, double min, double max, double val);
     void setupRotaryKnob(juce::Slider& s, double min, double max, double val);
     void notifyStateChanged();
+    juce::Rectangle<int> getSpectrumRect() const;
+    juce::Point<float> getEqHandlePosition(int bandIndex) const;
+    int getEqHandleAt(juce::Point<float> position) const;
+    void updateEqBandFromGraph(int bandIndex, juce::Point<float> position);
+    juce::String formatEqFrequency(float frequency) const;
+    void updateEqCursor();
 
     void timerCallback() override;
 

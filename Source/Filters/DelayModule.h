@@ -23,8 +23,8 @@ namespace Filters::DelayModule
         delaySlider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 56, 20);
         delaySlider.setRange(0.0, 500.0, 0.1);
         delaySlider.setValue(0.0);
-        delaySlider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xffff5f1f));
-        delaySlider.setColour(juce::Slider::thumbColourId, juce::Colour(0xffff5f1f));
+        delaySlider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xff3b82f6));
+        delaySlider.setColour(juce::Slider::thumbColourId, juce::Colour(0xff3b82f6));
         delaySlider.setColour(juce::Slider::trackColourId, juce::Colour(0xff293241));
         delaySlider.setColour(juce::Slider::backgroundColourId, juce::Colour(0xff0f1720));
         delaySlider.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::black);

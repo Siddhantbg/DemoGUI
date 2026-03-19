@@ -7,6 +7,7 @@
 #include "../HighPass.h"
 #include "../LowPass.h"
 #include "../DelayModule.h"
+#include "../Components/CustomKnobLookAndFeel.h"
 
 void HomePageView::notifyStateChanged()
 {
@@ -64,18 +65,18 @@ HomePageView::HomePageView()
         fader->setRange(-24.0, 24.0, 0.1);
         fader->setValue(0.0);
         fader->setColour(juce::Slider::trackColourId, juce::Colour(0xff293241));
-        fader->setColour(juce::Slider::thumbColourId, juce::Colour(0xffff5f1f));
+        fader->setColour(juce::Slider::thumbColourId, juce::Colour(0xff3b82f6));
         fader->setColour(juce::Slider::backgroundColourId, juce::Colour(0xff0f1720));
         fader->onValueChange = [this, i]
         {
-            eqGainValueLabels[i]->setText(juce::String(eqGainFaders[i]->getValue(), 1), juce::dontSendNotification);
+            eqGainValueLabels[i]->setText(juce::String(eqGainFaders[i]->getValue(), 1) + " dB", juce::dontSendNotification);
             repaint();
             notifyStateChanged();
         };
         addAndMakeVisible(fader);
 
         auto* gv = eqGainValueLabels.add(new juce::Label());
-        gv->setText("0.0", juce::dontSendNotification);
+        gv->setText("0.0 dB", juce::dontSendNotification);
         gv->setJustificationType(juce::Justification::centred);
         gv->setColour(juce::Label::textColourId, juce::Colours::white);
         gv->setColour(juce::Label::backgroundColourId, juce::Colours::black);
@@ -90,13 +91,14 @@ HomePageView::HomePageView()
         knob->onValueChange = [this, i]
         {
             eqCutoffs[(size_t) i] = (float) eqFreqKnobs[i]->getValue();
+            eqFreqValueLabels[i]->setText(formatEqFrequency(eqCutoffs[(size_t) i]), juce::dontSendNotification);
             repaint();
             notifyStateChanged();
         };
         addAndMakeVisible(knob);
 
         auto* fv = eqFreqValueLabels.add(new juce::Label());
-        fv->setText(eqFreqText[i], juce::dontSendNotification);
+        fv->setText("1.0 kHz", juce::dontSendNotification);
         fv->setJustificationType(juce::Justification::centred);
         fv->setColour(juce::Label::textColourId, juce::Colours::white);
         fv->setColour(juce::Label::backgroundColourId, juce::Colours::black);
@@ -115,12 +117,14 @@ HomePageView::HomePageView()
     eqQKnob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
     eqQKnob.onValueChange = [this]
     {
-        eqQValueLabel.setText(juce::String(eqQKnob.getValue(), 4) + "...", juce::dontSendNotification);
+        const float qVal = (float)eqQKnob.getValue();
+        eqQValueLabel.setText(juce::String(qVal, 2) + " Q", juce::dontSendNotification);
         repaint();
         notifyStateChanged();
     };
     addAndMakeVisible(eqQKnob);
 
+    eqQValueLabel.setText("1.00 Q", juce::dontSendNotification);
     eqQValueLabel.setColour(juce::Label::textColourId, juce::Colours::white);
     eqQValueLabel.setColour(juce::Label::backgroundColourId, juce::Colours::black);
     eqQValueLabel.setColour(juce::Label::outlineColourId, juce::Colour(0xff5d6670));
@@ -172,6 +176,23 @@ HomePageView::HomePageView()
 
 void HomePageView::timerCallback()
 {
+    // If an external meter source is attached (audio thread wrote atomics), use it.
+    if (externalMeterSource != nullptr)
+    {
+        for (size_t i = 0; i < meterLevels.size(); ++i)
+        {
+            float rms = externalMeterSource->at(i).load(); // linear RMS ~ 0..1
+            // convert RMS to dB, clamp and normalise for display (-60 dB .. 0 dB)
+            const float db = juce::Decibels::gainToDecibels (juce::jmax(1e-8f, rms));
+            const float norm = juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 60.0f);
+            meterLevels[i] = 0.85f * meterLevels[i] + 0.15f * norm;
+        }
+
+        repaint();
+        return;
+    }
+
+    // Fallback demo signal when no external source is present
     constexpr int blockSize = 256;
 
     auto* d = delayLineBuffer.getWritePointer(0);
@@ -213,6 +234,148 @@ void HomePageView::timerCallback()
     repaint();
 }
 
+juce::Rectangle<int> HomePageView::getSpectrumRect() const
+{
+    const int leftW = juce::jmax(140, getWidth() * 12 / 100);
+    const int graphH = juce::jmax(200, getHeight() * 48 / 100);
+    return { leftW + 12, 10, getWidth() - leftW - 50, graphH - 20 };
+}
+
+juce::Point<float> HomePageView::getEqHandlePosition(int bandIndex) const
+{
+    std::array<float, 7> gains {};
+    for (int i = 0; i < numBands; ++i)
+        gains[(size_t) i] = (float) eqGainFaders[i]->getValue();
+
+    const auto spectrumRect = getSpectrumRect();
+    const auto frequency = eqCutoffs[(size_t) bandIndex];
+    const auto qValue = (float) eqQKnob.getValue();
+    const auto totalDb = EQGraph::evaluateResponseDb(eqCutoffs, gains, qValue, frequency, (float) gainSlider.getValue());
+    return { EQGraph::xFromFrequency(spectrumRect, frequency), EQGraph::yFromDecibels(spectrumRect, totalDb) };
+}
+
+int HomePageView::getEqHandleAt(juce::Point<float> position) const
+{
+    const auto spectrumRect = getSpectrumRect();
+    if (!spectrumRect.toFloat().expanded(10.0f).contains(position))
+        return -1;
+
+    int nearestBand = -1;
+    float nearestDistance = 22.0f;
+
+    for (int i = 0; i < numBands; ++i)
+    {
+        const auto distance = getEqHandlePosition(i).getDistanceFrom(position);
+        if (distance <= nearestDistance)
+        {
+            nearestDistance = distance;
+            nearestBand = i;
+        }
+    }
+
+    return nearestBand;
+}
+
+juce::String HomePageView::formatEqFrequency(float frequency) const
+{
+    if (frequency >= 1000.0f)
+    {
+        // Show kHz with 1 decimal for under 10kHz, no decimals for 10kHz and above
+        if (frequency < 10000.0f)
+            return juce::String(frequency / 1000.0f, 1) + " kHz";
+        else
+            return juce::String(juce::roundToInt(frequency / 1000.0f)) + " kHz";
+    }
+    
+    // Show Hz for frequencies under 1kHz
+    return juce::String(juce::roundToInt(frequency)) + " Hz";
+}
+
+void HomePageView::updateEqBandFromGraph(int bandIndex, juce::Point<float> position)
+{
+    if (!juce::isPositiveAndBelow(bandIndex, numBands))
+        return;
+
+    const auto spectrumRect = getSpectrumRect();
+    const auto newFrequency = EQGraph::frequencyFromX(spectrumRect, position.x);
+    const auto targetDb = EQGraph::decibelsFromY(spectrumRect, position.y);
+    const auto qValue = (float) eqQKnob.getValue();
+    const auto preGainDb = (float) gainSlider.getValue();
+
+    float otherBandsContribution = preGainDb;
+    for (int i = 0; i < numBands; ++i)
+    {
+        if (i == bandIndex)
+            continue;
+
+        otherBandsContribution += (float) eqGainFaders[i]->getValue()
+                               * EQGraph::getBandInfluence(newFrequency, eqCutoffs[(size_t) i], qValue);
+    }
+
+    const auto selfInfluence = juce::jmax(0.001f, EQGraph::getBandInfluence(newFrequency, newFrequency, qValue));
+    const auto newGain = juce::jlimit(EQGraph::minDecibels,
+                                      EQGraph::maxDecibels,
+                                      (targetDb - otherBandsContribution) / selfInfluence);
+
+    eqFreqKnobs[bandIndex]->setValue(newFrequency, juce::dontSendNotification);
+    eqGainFaders[bandIndex]->setValue(newGain, juce::dontSendNotification);
+    eqCutoffs[(size_t) bandIndex] = newFrequency;
+    eqFreqValueLabels[bandIndex]->setText(formatEqFrequency(newFrequency), juce::dontSendNotification);
+    eqGainValueLabels[bandIndex]->setText(juce::String(newGain, 1), juce::dontSendNotification);
+
+    repaint();
+    notifyStateChanged();
+}
+
+void HomePageView::updateEqCursor()
+{
+    setMouseCursor(activeEqBand >= 0 || hoverEqBand >= 0 ? juce::MouseCursor::DraggingHandCursor
+                                                         : juce::MouseCursor::NormalCursor);
+}
+
+void HomePageView::mouseDown(const juce::MouseEvent& event)
+{
+    activeEqBand = getEqHandleAt(event.position);
+    updateEqCursor();
+
+    if (activeEqBand >= 0)
+        updateEqBandFromGraph(activeEqBand, event.position);
+}
+
+void HomePageView::mouseDrag(const juce::MouseEvent& event)
+{
+    if (activeEqBand >= 0)
+        updateEqBandFromGraph(activeEqBand, event.position);
+}
+
+void HomePageView::mouseUp(const juce::MouseEvent&)
+{
+    activeEqBand = -1;
+    updateEqCursor();
+    repaint();
+}
+
+void HomePageView::mouseMove(const juce::MouseEvent& event)
+{
+    const auto newHoverBand = getEqHandleAt(event.position);
+    if (hoverEqBand != newHoverBand)
+    {
+        hoverEqBand = newHoverBand;
+        updateEqCursor();
+        repaint();
+    }
+}
+
+void HomePageView::mouseExit(const juce::MouseEvent&)
+{
+    if (hoverEqBand != -1)
+    {
+        hoverEqBand = -1;
+        updateEqCursor();
+        repaint();
+    }
+}
+
 void HomePageView::paint(juce::Graphics& g)
 {
     g.fillAll(juce::Colour(0xff06090e));
@@ -223,9 +386,13 @@ void HomePageView::paint(juce::Graphics& g)
     const int graphH = juce::jmax(200, H * 48 / 100);
 
     for (int m = 0; m < meterRects.size(); ++m)
-        VUMeter::drawMeter(g, *meterRects[m], 8 + (m % 4));
+    {
+        const float lvl = juce::jlimit(0.0f, 1.0f, meterLevels[(size_t) m]);
+        const int activeSegments = juce::jlimit(0, 14, (int) juce::roundToInt(lvl * 14.0f));
+        VUMeter::drawMeter(g, *meterRects[m], activeSegments);
+    }
 
-    auto spectrumRect = juce::Rectangle<int>(leftW + 12, 10, W - leftW - 50, graphH - 20);
+    auto spectrumRect = getSpectrumRect();
     EQGraph::drawSpectrum(g, spectrumRect);
 
     std::array<float, 7> gains {};
@@ -237,6 +404,34 @@ void HomePageView::paint(juce::Graphics& g)
     const float preGainDb = (float) gainSlider.getValue();
     EQGraph::drawResponseCurve(g, spectrumRect, eqCutoffs, gains, qVal, preGainDb);
 
+    {
+        juce::Graphics::ScopedSaveState saveState(g);
+        g.reduceClipRegion(spectrumRect.reduced(1));
+
+        for (int i = 0; i < numBands; ++i)
+        {
+            const auto point = getEqHandlePosition(i);
+            const bool bypassed = eqBypButtons[i]->getToggleState() || !eqEnabled;
+            const bool highlighted = (i == activeEqBand || i == hoverEqBand);
+            auto colour = juce::Colour(0xff3b82f6).withAlpha(bypassed ? 0.45f : 0.95f);
+
+            if (highlighted)
+                colour = juce::Colour(0xff93c5fd);
+
+            const float radius = highlighted ? 11.0f : 9.0f;
+            g.setColour(juce::Colour(0xff06090e).withAlpha(0.95f));
+            g.fillEllipse(point.x - radius, point.y - radius, radius * 2.0f, radius * 2.0f);
+            g.setColour(colour.withAlpha(0.22f));
+            g.fillEllipse(point.x - radius - 5.0f, point.y - radius - 5.0f, (radius + 5.0f) * 2.0f, (radius + 5.0f) * 2.0f);
+            g.setColour(colour);
+            g.drawEllipse(point.x - radius, point.y - radius, radius * 2.0f, radius * 2.0f, 2.0f);
+            g.drawLine(point.x - 6.0f, point.y, point.x + 6.0f, point.y, 2.0f);
+            g.drawLine(point.x, point.y - 6.0f, point.x, point.y + 6.0f, 2.0f);
+            g.setFont(juce::FontOptions(10.0f));
+            g.drawText(juce::String(i + 1), juce::Rectangle<int>(juce::roundToInt(point.x) - 8, juce::roundToInt(point.y) - 24, 16, 12), juce::Justification::centred, false);
+        }
+    }
+
     const int bottomY = graphH;
     const int compGS = juce::jmin(140, (H - graphH) * 45 / 100);
     const int compStartX = outputMode ? (gainSlider.getRight() + 10)
@@ -247,6 +442,10 @@ void HomePageView::paint(juce::Graphics& g)
     params.ratio = compSliders[1]->getValue();
     params.kneeDb = compSliders[2]->getValue();
     CompressorGraph::draw(g, compGraphRect, params);
+
+    g.setColour(juce::Colours::white.withAlpha(0.65f));
+    g.setFont(juce::FontOptions(11.0f));
+    g.drawText("Drag EQ markers on the graph", spectrumRect.removeFromTop(18).reduced(8, 0), juce::Justification::centredRight, false);
 
     g.setColour(juce::Colours::white);
     g.setFont(juce::FontOptions(24.0f));
@@ -323,9 +522,9 @@ void HomePageView::resized()
     bypAllButton.setBounds(W - 84, bottomY + 4, 76, 24);
     eqOnButton.setBounds(W - 168, bottomY + 4, 80, 24);
 
-    const int reservedFilterH = outputMode ? juce::jmax(140, juce::jmin(180, bottomH * 38 / 100)) : 0;
+    const int reservedFilterH = outputMode ? juce::jmax(190, juce::jmin(240, bottomH * 48 / 100)) : 0;
     const int eqGridY = bottomY + 30;
-    const int eqGridH = outputMode ? juce::jmax(170, bottomH - reservedFilterH - 38)
+    const int eqGridH = outputMode ? juce::jmax(130, bottomH - reservedFilterH - 38)
                                    : bottomH - 34;
     const int cols = numBands + 1;
     const int colW = eqW / juce::jmax(1, cols);
@@ -365,19 +564,23 @@ void HomePageView::resized()
 
     if (outputMode)
     {
-        auto filterArea = juce::Rectangle<int>(eqX, bottomY + bottomH - reservedFilterH,
-                                               eqW, reservedFilterH - 8).reduced(8, 4);
+        auto filterStrip = juce::Rectangle<int>(eqX, bottomY + bottomH - reservedFilterH,
+                                                eqW, reservedFilterH - 8).reduced(8, 4);
+        const int targetFilterW = eqW * 76 / 100;
+        const int filterPanelW = juce::jmin(filterStrip.getWidth(), juce::jmax(520, targetFilterW));
+        auto filterArea = filterStrip.removeFromRight(juce::jmax(0, filterPanelW));
 
-        const int titleH = 26;
-        const int dropH = 30;
-        const int bottomPad = 6;
-        const int knobAreaH = juce::jmax(96, filterArea.getHeight() - titleH - dropH - bottomPad);
+        const int titleH = 28;
+        const int dropH = 34;
+        const int bottomPad = 8;
+        const int knobAreaH = juce::jmax(126, filterArea.getHeight() - titleH - dropH - bottomPad);
         auto knobArea = filterArea.removeFromTop(knobAreaH);
-        filterArea.removeFromTop(4);
+        filterArea.removeFromTop(6);
         auto dropArea = filterArea.removeFromTop(dropH);
 
-        const int columnGap = 20;
-        const int columnW = (knobArea.getWidth() - 2 * columnGap) / 3;
+        const int columnGap = 22;
+        const int usableKnobW = juce::jmax(3, knobArea.getWidth() - 2 * columnGap);
+        const int columnW = juce::jmax(1, usableKnobW / 3);
 
         auto hpfCol = juce::Rectangle<int>(knobArea.getX(), knobArea.getY(), columnW, knobArea.getHeight());
         auto lpfCol = juce::Rectangle<int>(hpfCol.getRight() + columnGap, knobArea.getY(), columnW, knobArea.getHeight());
@@ -387,11 +590,11 @@ void HomePageView::resized()
         lpfLabel.setBounds(lpfCol.removeFromTop(titleH));
         outDelayLabel.setBounds(delayCol.removeFromTop(titleH));
 
-        lpfSlopeSlider.setBounds(hpfCol.reduced(18, 0));
-        lpfFreqSlider.setBounds(lpfCol.reduced(18, 0));
-        outDelaySlider.setBounds(delayCol.reduced(18, 0));
+        lpfSlopeSlider.setBounds(hpfCol.reduced(8, 0));
+        lpfFreqSlider.setBounds(lpfCol.reduced(8, 0));
+        outDelaySlider.setBounds(delayCol.reduced(8, 0));
 
-        const int dropWidth = juce::jmin(180, columnW - 12);
+        const int dropWidth = juce::jmax(1, juce::jmin(220, columnW - 8));
         hpfSlopeBox.setBounds(hpfLabel.getX() + (columnW - dropWidth) / 2,
                               dropArea.getY(),
                               dropWidth,
@@ -432,11 +635,14 @@ void HomePageView::setupVerticalSlider(juce::Slider& s, double min, double max, 
     s.setRange(min, max, 0.1);
     s.setValue(val);
     s.setColour(juce::Slider::trackColourId, juce::Colour(0xff293241));
-    s.setColour(juce::Slider::thumbColourId, juce::Colour(0xffff5f1f));
+    s.setColour(juce::Slider::thumbColourId, juce::Colour(0xff3b82f6));
     s.setColour(juce::Slider::backgroundColourId, juce::Colour(0xff111827));
     s.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::black);
     s.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
     s.setColour(juce::Slider::textBoxOutlineColourId, juce::Colour(0xff5d6670));
+    
+    // Custom text value function for dB display
+    s.setTextValueSuffix(" dB");
 }
 
 void HomePageView::setupRotaryKnob(juce::Slider& s, double min, double max, double val)
@@ -445,8 +651,12 @@ void HomePageView::setupRotaryKnob(juce::Slider& s, double min, double max, doub
     s.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 56, 20);
     s.setRange(min, max, 0.01);
     s.setValue(val);
-    s.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xffff5f1f));
-    s.setColour(juce::Slider::thumbColourId, juce::Colour(0xffff5f1f));
+
+    // Apply custom knob look and feel
+    s.setLookAndFeel(&getCustomKnobLF());
+
+    s.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xff3b82f6));
+    s.setColour(juce::Slider::thumbColourId, juce::Colour(0xff3b82f6));
     s.setColour(juce::Slider::trackColourId, juce::Colour(0xff293241));
     s.setColour(juce::Slider::backgroundColourId, juce::Colour(0xff0f1720));
     s.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::black);
@@ -496,17 +706,18 @@ void HomePageView::applyLinkState(const LinkState& s)
         eqFreqKnobs[i]->setValue(s.eqFreqs[(size_t) i], juce::dontSendNotification);
         eqCutoffs[(size_t) i] = s.eqFreqs[(size_t) i];
         eqBypButtons[i]->setToggleState(s.eqBypassed[(size_t) i], juce::dontSendNotification);
-        eqGainValueLabels[i]->setText(juce::String(s.eqGains[(size_t) i], 1), juce::dontSendNotification);
-        eqFreqValueLabels[i]->setText(juce::String((int) s.eqFreqs[(size_t) i]), juce::dontSendNotification);
+        eqGainValueLabels[i]->setText(juce::String(s.eqGains[(size_t) i], 1) + " dB", juce::dontSendNotification);
+        eqFreqValueLabels[i]->setText(formatEqFrequency(s.eqFreqs[(size_t) i]), juce::dontSendNotification);
     }
 
     eqQKnob.setValue(s.qValue, juce::dontSendNotification);
-    eqQValueLabel.setText(juce::String(s.qValue, 4) + "...", juce::dontSendNotification);
+    eqQValueLabel.setText(juce::String(s.qValue, 2) + " Q", juce::dontSendNotification);
     eqQBypButton.setToggleState(s.qBypassed, juce::dontSendNotification);
     eqOnButton.setToggleState(s.eqOn, juce::dontSendNotification);
     eqAllBypassed = s.eqAllBypassed;
 
     isApplyingLinkedState = false;
+    
     repaint();
 }
 

@@ -3,12 +3,15 @@
 #include <JuceHeader.h>
 #include "Components/ButtonComponent.h"
 #include "Pages/HomePage.h"
+#include <array>
+#include <atomic>
 
-class MainComponent  : public juce::Component
+class MainComponent  : public juce::Component,
+                       private juce::AudioIODeviceCallback
 {
 public:
     MainComponent();
-    ~MainComponent() override = default;
+    ~MainComponent() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -55,6 +58,15 @@ private:
 
     void handleInputLinkChange(HomePageView* source);
     void handleOutputLinkChange(HomePageView* source);
+
+    juce::AudioDeviceManager audioDeviceManager;
+    std::array<std::atomic<float>, 6> meterSource {};
+
+    void audioDeviceIOCallbackWithContext (const float* const* inputChannelData, int numInputChannels,
+                                           float* const* outputChannelData, int numOutputChannels, int numSamples,
+                                           const juce::AudioIODeviceCallbackContext& context) override;
+    void audioDeviceAboutToStart (juce::AudioIODevice* device) override;
+    void audioDeviceStopped() override;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

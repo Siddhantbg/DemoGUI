@@ -56,8 +56,8 @@ void CompressorGraph::draw(juce::Graphics& g,
         }
 
         const auto outNorm = juce::jlimit(0.0, 1.0, (outDb - params.minDb) / dbRange);
-        const auto x = (float) (curveRect.getX() + inNorm * curveRect.getWidth());
-        const auto y = (float) (curveRect.getBottom() - outNorm * curveRect.getHeight());
+        const auto x = (float) (curveRect.getX() + 1.0f + inNorm * (curveRect.getWidth() - 2.0f));
+        const auto y = (float) (curveRect.getBottom() - 1.0f - outNorm * (curveRect.getHeight() - 2.0f));
 
         if (i == 0) path.startNewSubPath(x, y);
         else        path.lineTo(x, y);

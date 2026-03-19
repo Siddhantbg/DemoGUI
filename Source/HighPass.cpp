@@ -9,9 +9,16 @@
 */
 
 #include "HighPass.h"
+#include "Components/CustomKnobLookAndFeel.h"
 
 namespace Filters::HighPass
 {
+    static CustomKnobLookAndFeel& getCustomKnobLF()
+    {
+        static CustomKnobLookAndFeel customLF;
+        return customLF;
+    }
+
     void initialise(juce::Label& label, juce::ComboBox& slopeBox, juce::Slider& freqSlider)
     {
         label.setColour(juce::Label::textColourId, juce::Colours::white);
@@ -29,10 +36,15 @@ namespace Filters::HighPass
 
         freqSlider.setSliderStyle(juce::Slider::RotaryVerticalDrag);
         freqSlider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 64, 22);
-        freqSlider.setRange(1.0, 20000.0, 0.1);
+        freqSlider.setRange(1.0, 20000.0, 1.0);
         freqSlider.setValue(1.0);
-        freqSlider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xffff5f1f));
-        freqSlider.setColour(juce::Slider::thumbColourId, juce::Colour(0xffff5f1f));
+        freqSlider.setSkewFactorFromMidPoint(1000.0);
+        
+        // Apply custom knob look and feel
+        freqSlider.setLookAndFeel(&getCustomKnobLF());
+        
+        freqSlider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xff3b82f6));
+        freqSlider.setColour(juce::Slider::thumbColourId, juce::Colour(0xff3b82f6));
         freqSlider.setColour(juce::Slider::trackColourId, juce::Colour(0xff293241));
         freqSlider.setColour(juce::Slider::backgroundColourId, juce::Colour(0xff0f1720));
         freqSlider.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::black);

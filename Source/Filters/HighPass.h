@@ -30,8 +30,8 @@ namespace Filters::HighPass
         freqSlider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 56, 20);
         freqSlider.setRange(1.0, 20000.0, 0.1);
         freqSlider.setValue(1.0);
-        freqSlider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xffff5f1f));
-        freqSlider.setColour(juce::Slider::thumbColourId, juce::Colour(0xffff5f1f));
+        freqSlider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xff3b82f6));
+        freqSlider.setColour(juce::Slider::thumbColourId, juce::Colour(0xff3b82f6));
         freqSlider.setColour(juce::Slider::trackColourId, juce::Colour(0xff293241));
         freqSlider.setColour(juce::Slider::backgroundColourId, juce::Colour(0xff0f1720));
         freqSlider.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::black);

@@ -25,8 +25,8 @@ namespace Filters::LowPass
             s.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 56, 20);
             s.setRange(min, max, 0.1);
             s.setValue(value);
-            s.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xffff5f1f));
-            s.setColour(juce::Slider::thumbColourId, juce::Colour(0xffff5f1f));
+            s.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xff3b82f6));
+            s.setColour(juce::Slider::thumbColourId, juce::Colour(0xff3b82f6));
             s.setColour(juce::Slider::trackColourId, juce::Colour(0xff293241));
             s.setColour(juce::Slider::backgroundColourId, juce::Colour(0xff0f1720));
             s.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::black);

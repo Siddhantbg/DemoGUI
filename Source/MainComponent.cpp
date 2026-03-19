@@ -4,6 +4,8 @@
 //==============================================================================
 MainComponent::MainComponent()
 {
+    setSize(1280, 720);
+
     in1Page = std::make_unique<HomePageView>();
     in1Page->setChannelName("In 1");
     in1Page->setOutputMode(false);
@@ -70,8 +72,25 @@ MainComponent::MainComponent()
 
     auto syncInputsNow = [this]
     {
-        if (linkIn1Button.getToggleState() && linkIn2Button.getToggleState() && in1Page && in2Page)
-            in2Page->applyLinkState(in1Page->getLinkState());
+        if (isSyncingLinks)
+            return;
+
+        std::vector<HomePageView*> selected;
+        if (linkIn1Button.getToggleState() && in1Page) selected.push_back(in1Page.get());
+        if (linkIn2Button.getToggleState() && in2Page) selected.push_back(in2Page.get());
+
+        if (selected.size() < 2)
+            return;
+
+        HomePageView* source = selected.front();
+        if (selectedTab == Tab::in1 && linkIn1Button.getToggleState()) source = in1Page.get();
+        if (selectedTab == Tab::in2 && linkIn2Button.getToggleState()) source = in2Page.get();
+
+        const auto state = source->getLinkState();
+        isSyncingLinks = true;
+        for (auto* page : selected)
+            if (page != source) page->applyLinkState(state);
+        isSyncingLinks = false;
     };
 
     auto syncOutputsNow = [this]
@@ -114,7 +133,41 @@ MainComponent::MainComponent()
     createTabs();
     selectTab(Tab::in1);
 
-    setSize(1280, 720);
+    juce::String initError = audioDeviceManager.initialiseWithDefaultDevices(1, 2);
+    if (initError.isNotEmpty())
+        initError = audioDeviceManager.initialise(1, 2, nullptr, true);
+    juce::ignoreUnused(initError);
+    audioDeviceManager.addAudioCallback(this);
+
+    in1Page->attachExternalMeterSource(&meterSource);
+    in2Page->attachExternalMeterSource(&meterSource);
+    out1Page->attachExternalMeterSource(&meterSource);
+    out2Page->attachExternalMeterSource(&meterSource);
+    out3Page->attachExternalMeterSource(&meterSource);
+    out4Page->attachExternalMeterSource(&meterSource);
+
+    for (auto& m : meterSource)
+        m.store(0.0f);
+
+    // Ensure a deterministic initial view is visible after startup.
+    selectedTab = Tab::in1;
+    in1Page->setVisible(true);
+    in2Page->setVisible(false);
+    out1Page->setVisible(false);
+    out2Page->setVisible(false);
+    out3Page->setVisible(false);
+    out4Page->setVisible(false);
+
+    resized();
+    in1Page->toFront(false);
+    repaint();
+
+}
+
+MainComponent::~MainComponent()
+{
+    audioDeviceManager.removeAudioCallback(this);
+    audioDeviceManager.closeAudioDevice();
 }
 
 void MainComponent::paint(juce::Graphics& g)
@@ -136,6 +189,7 @@ void MainComponent::paint(juce::Graphics& g)
 void MainComponent::resized()
 {
     auto bounds = getLocalBounds();
+
     auto topBar = bounds.removeFromTop(32);
 
     auto leftForTabs = topBar.removeFromLeft(560);
@@ -239,15 +293,35 @@ void MainComponent::handleInputLinkChange(HomePageView* source)
     if (isSyncingLinks)
         return;
 
-    if (!(linkIn1Button.getToggleState() && linkIn2Button.getToggleState()))
+    std::vector<HomePageView*> selected;
+    if (linkIn1Button.getToggleState() && in1Page) selected.push_back(in1Page.get());
+    if (linkIn2Button.getToggleState() && in2Page) selected.push_back(in2Page.get());
+
+    if (selected.size() < 2)
         return;
 
-    auto* target = (source == in1Page.get()) ? in2Page.get() : in1Page.get();
-    if (target == nullptr)
-        return;
+    // Choose source: prefer the changed source if it's part of the selected group,
+    // otherwise prefer the page matching the currently selected tab if applicable,
+    // otherwise fall back to the first selected page.
+    HomePageView* chosenSource = nullptr;
+    for (auto* p : selected)
+        if (p == source) { chosenSource = source; break; }
+
+    if (chosenSource == nullptr)
+    {
+        if (selectedTab == Tab::in1 && linkIn1Button.getToggleState()) chosenSource = in1Page.get();
+        else if (selectedTab == Tab::in2 && linkIn2Button.getToggleState()) chosenSource = in2Page.get();
+    }
+
+    if (chosenSource == nullptr)
+        chosenSource = selected.front();
+
+    const auto state = chosenSource->getLinkState();
 
     isSyncingLinks = true;
-    target->applyLinkState(source->getLinkState());
+    for (auto* page : selected)
+        if (page != chosenSource)
+            page->applyLinkState(state);
     isSyncingLinks = false;
 }
 
@@ -281,4 +355,50 @@ void MainComponent::handleOutputLinkChange(HomePageView* source)
             page->applyLinkState(state);
     }
     isSyncingLinks = false;
+}
+
+void MainComponent::audioDeviceAboutToStart (juce::AudioIODevice* device)
+{
+    juce::ignoreUnused (device);
+}
+
+void MainComponent::audioDeviceStopped()
+{
+}
+
+void MainComponent::audioDeviceIOCallbackWithContext (const float* const* inputChannelData, int numInputChannels,
+                                                       float* const* outputChannelData, int numOutputChannels, int numSamples,
+                                                       const juce::AudioIODeviceCallbackContext& context)
+{
+    juce::ignoreUnused (context);
+    juce::ignoreUnused (outputChannelData, numOutputChannels);
+
+    for (int ch = 0; ch < (int) meterSource.size(); ++ch)
+    {
+        float rms = 0.0f;
+
+        if (numInputChannels > 0 && inputChannelData != nullptr)
+        {
+            const int sourceChannel = ch % numInputChannels;
+            if (inputChannelData[sourceChannel] != nullptr)
+            {
+                const float* data = inputChannelData[sourceChannel];
+                double sum = 0.0;
+                for (int i = 0; i < numSamples; ++i)
+                    sum += data[i] * data[i];
+                rms = (float) std::sqrt(sum / (double) numSamples);
+            }
+        }
+
+        const float prev = meterSource[ch].load();
+        const float next = juce::jmax(prev * 0.85f, rms);
+        meterSource[ch].store(next);
+    }
+
+    if (outputChannelData != nullptr)
+    {
+        for (int ch = 0; ch < numOutputChannels; ++ch)
+            if (outputChannelData[ch] != nullptr)
+                juce::FloatVectorOperations::clear (outputChannelData[ch], numSamples);
+    }
 }

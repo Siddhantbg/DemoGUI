@@ -58,8 +58,8 @@ ChannelPage::ChannelPage()
         s->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 56, 20);
         s->setRange(-24.0, 24.0, 0.1);
         s->setValue(0.0);
-        s->setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xffff5f1f));
-        s->setColour(juce::Slider::thumbColourId, juce::Colour(0xffff5f1f));
+        s->setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xff3b82f6));
+        s->setColour(juce::Slider::thumbColourId, juce::Colour(0xff3b82f6));
         s->setColour(juce::Slider::trackColourId, juce::Colour(0xff293241));
         s->setColour(juce::Slider::backgroundColourId, juce::Colour(0xff0f1720));
         s->setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::black);
@@ -254,7 +254,7 @@ void ChannelPage::setOutputMode(bool isOutput)
 
     hpfLabel.setVisible(outputMode);
     hpfSlopeBox.setVisible(outputMode);
-    hpfFreqSlider.setVisible(outputMode);
+    hpfFreqSlider.setVisible(false);
 
     lpfLabel.setVisible(outputMode);
     lpfSlopeSlider.setVisible(outputMode);
@@ -273,7 +273,7 @@ void ChannelPage::setupVerticalSlider(juce::Slider& slider, double min, double m
     slider.setRange(min, max, 0.1);
     slider.setValue(value);
     slider.setColour(juce::Slider::trackColourId, juce::Colour(0xff293241));
-    slider.setColour(juce::Slider::thumbColourId, juce::Colour(0xffff5f1f));
+    slider.setColour(juce::Slider::thumbColourId, juce::Colour(0xff3b82f6));
     slider.setColour(juce::Slider::backgroundColourId, juce::Colour(0xff111827));
     slider.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::black);
     slider.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
@@ -286,8 +286,8 @@ void ChannelPage::setupOutputKnob(juce::Slider& slider, double min, double max, 
     slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 56, 20);
     slider.setRange(min, max, 0.1);
     slider.setValue(value);
-    slider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xffff5f1f));
-    slider.setColour(juce::Slider::thumbColourId, juce::Colour(0xffff5f1f));
+    slider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xff3b82f6));
+    slider.setColour(juce::Slider::thumbColourId, juce::Colour(0xff3b82f6));
     slider.setColour(juce::Slider::trackColourId, juce::Colour(0xff293241));
     slider.setColour(juce::Slider::backgroundColourId, juce::Colour(0xff0f1720));
     slider.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::black);
