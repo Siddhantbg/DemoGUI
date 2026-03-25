@@ -1,6 +1,16 @@
 #include "MainComponent.h"
 #include "Pages/HomePage.h"
 
+#if JUCE_WINDOWS
+ #include <windows.h>
+ #include <setupapi.h>
+ #include <devguid.h>
+ #include <regstr.h>
+ #pragma comment(lib, "Setupapi.lib")
+#endif
+
+#include <set>
+
 //==============================================================================
 MainComponent::MainComponent()
 {
@@ -50,6 +60,13 @@ MainComponent::MainComponent()
     topMenu->setColour(juce::ComboBox::textColourId, juce::Colours::white);
     topMenu->setColour(juce::ComboBox::outlineColourId, juce::Colour(0xff5d6670));
     addAndMakeVisible(*topMenu);
+
+    comPortMenu = std::make_unique<juce::ComboBox>();
+    comPortMenu->setTextWhenNothingSelected("COM / USB Devices");
+    comPortMenu->setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff26323d));
+    comPortMenu->setColour(juce::ComboBox::textColourId, juce::Colours::white);
+    comPortMenu->setColour(juce::ComboBox::outlineColourId, juce::Colour(0xff5d6670));
+    addAndMakeVisible(*comPortMenu);
 
     linkLabel.setColour(juce::Label::textColourId, juce::Colours::white.withAlpha(0.75f));
     linkLabel.setJustificationType(juce::Justification::centredLeft);
@@ -158,6 +175,9 @@ MainComponent::MainComponent()
     out3Page->setVisible(false);
     out4Page->setVisible(false);
 
+    refreshComPortList();
+    startTimer(1500);
+
     resized();
     in1Page->toFront(false);
     repaint();
@@ -205,6 +225,10 @@ void MainComponent::resized()
     auto presetArea = topBar.removeFromRight(96);
     if (topMenu != nullptr)
         topMenu->setBounds(presetArea.reduced(2));
+
+    auto comArea = topBar.removeFromRight(210);
+    if (comPortMenu != nullptr)
+        comPortMenu->setBounds(comArea.reduced(2));
 
     auto linkArea = topBar.reduced(2, 3);
     linkLabel.setBounds(linkArea.removeFromLeft(28));
@@ -401,4 +425,199 @@ void MainComponent::audioDeviceIOCallbackWithContext (const float* const* inputC
             if (outputChannelData[ch] != nullptr)
                 juce::FloatVectorOperations::clear (outputChannelData[ch], numSamples);
     }
+}
+
+void MainComponent::timerCallback()
+{
+    refreshComPortList();
+}
+
+void MainComponent::refreshComPortList()
+{
+    if (comPortMenu == nullptr)
+        return;
+
+    const auto connectedPorts = getConnectedComPorts();
+    const auto connectedUsbDevices = getConnectedUsbDevices();
+    const auto previouslySelected = comPortMenu->getText();
+
+    comPortMenu->clear(juce::dontSendNotification);
+
+    int itemId = 1;
+    int firstSelectableId = 0;
+
+    if (!connectedPorts.isEmpty())
+        comPortMenu->addSectionHeading("COM Ports");
+
+    for (const auto& port : connectedPorts)
+    {
+        comPortMenu->addItem(port, itemId);
+        if (firstSelectableId == 0)
+            firstSelectableId = itemId;
+        ++itemId;
+    }
+
+    if (!connectedUsbDevices.isEmpty())
+        comPortMenu->addSectionHeading("USB Devices");
+
+    for (const auto& usb : connectedUsbDevices)
+    {
+        comPortMenu->addItem(usb, itemId);
+        if (firstSelectableId == 0)
+            firstSelectableId = itemId;
+        ++itemId;
+    }
+
+    if (connectedPorts.isEmpty() && connectedUsbDevices.isEmpty())
+    {
+        comPortMenu->addItem("No COM/USB device detected (Empty)", itemId);
+        firstSelectableId = itemId;
+        ++itemId;
+    }
+
+    comPortMenu->setSelectedId(0, juce::dontSendNotification);
+
+    if (previouslySelected.isNotEmpty())
+    {
+        for (int i = 0; i < comPortMenu->getNumItems(); ++i)
+        {
+            if (comPortMenu->getItemText(i) == previouslySelected)
+            {
+                comPortMenu->setSelectedItemIndex(i, juce::dontSendNotification);
+                return;
+            }
+        }
+    }
+
+    if (comPortMenu->getNumItems() > 0)
+        comPortMenu->setSelectedItemIndex(0, juce::dontSendNotification);
+
+    if (firstSelectableId > 0)
+        comPortMenu->setSelectedId(firstSelectableId, juce::dontSendNotification);
+}
+
+juce::StringArray MainComponent::getConnectedComPorts() const
+{
+    juce::StringArray result;
+
+   #if JUCE_WINDOWS
+    HDEVINFO deviceInfoSet = SetupDiGetClassDevsW(&GUID_DEVCLASS_PORTS, nullptr, nullptr, DIGCF_PRESENT);
+    if (deviceInfoSet != INVALID_HANDLE_VALUE)
+    {
+        SP_DEVINFO_DATA deviceInfoData;
+        deviceInfoData.cbSize = sizeof(SP_DEVINFO_DATA);
+
+        for (DWORD index = 0; SetupDiEnumDeviceInfo(deviceInfoSet, index, &deviceInfoData); ++index)
+        {
+            WCHAR friendlyName[512] = {};
+            DWORD requiredSize = 0;
+            DWORD regType = 0;
+
+            bool hasFriendlyName = SetupDiGetDeviceRegistryPropertyW(deviceInfoSet,
+                                                                     &deviceInfoData,
+                                                                     SPDRP_FRIENDLYNAME,
+                                                                     &regType,
+                                                                     reinterpret_cast<PBYTE>(friendlyName),
+                                                                     sizeof(friendlyName),
+                                                                     &requiredSize) != FALSE;
+
+            if (!hasFriendlyName)
+            {
+                SetupDiGetDeviceRegistryPropertyW(deviceInfoSet,
+                                                  &deviceInfoData,
+                                                  SPDRP_DEVICEDESC,
+                                                  &regType,
+                                                  reinterpret_cast<PBYTE>(friendlyName),
+                                                  sizeof(friendlyName),
+                                                  &requiredSize);
+            }
+
+            juce::String label(friendlyName);
+            if (label.isNotEmpty() && !label.containsIgnoreCase("LPT"))
+                result.addIfNotAlreadyThere("[COM] " + label);
+        }
+
+        SetupDiDestroyDeviceInfoList(deviceInfoSet);
+    }
+
+    result.sort(true);
+   #endif
+
+    return result;
+}
+
+juce::StringArray MainComponent::getConnectedUsbDevices() const
+{
+    juce::StringArray result;
+
+   #if JUCE_WINDOWS
+    HDEVINFO deviceInfoSet = SetupDiGetClassDevsW(nullptr, L"USB", nullptr, DIGCF_PRESENT | DIGCF_ALLCLASSES);
+    if (deviceInfoSet != INVALID_HANDLE_VALUE)
+    {
+        SP_DEVINFO_DATA deviceInfoData;
+        deviceInfoData.cbSize = sizeof(SP_DEVINFO_DATA);
+
+        for (DWORD index = 0; SetupDiEnumDeviceInfo(deviceInfoSet, index, &deviceInfoData); ++index)
+        {
+            DWORD requiredSize = 0;
+            DWORD regType = 0;
+
+            WCHAR friendlyName[512] = {};
+            WCHAR description[512] = {};
+            WCHAR className[256] = {};
+
+            const bool hasFriendlyName = SetupDiGetDeviceRegistryPropertyW(deviceInfoSet,
+                                                                            &deviceInfoData,
+                                                                            SPDRP_FRIENDLYNAME,
+                                                                            &regType,
+                                                                            reinterpret_cast<PBYTE>(friendlyName),
+                                                                            sizeof(friendlyName),
+                                                                            &requiredSize) != FALSE;
+
+            SetupDiGetDeviceRegistryPropertyW(deviceInfoSet,
+                                              &deviceInfoData,
+                                              SPDRP_DEVICEDESC,
+                                              &regType,
+                                              reinterpret_cast<PBYTE>(description),
+                                              sizeof(description),
+                                              &requiredSize);
+
+            SetupDiGetDeviceRegistryPropertyW(deviceInfoSet,
+                                              &deviceInfoData,
+                                              SPDRP_CLASS,
+                                              &regType,
+                                              reinterpret_cast<PBYTE>(className),
+                                              sizeof(className),
+                                              &requiredSize);
+
+            const juce::String deviceClass(className);
+            if (deviceClass.equalsIgnoreCase("Camera")
+                || deviceClass.equalsIgnoreCase("Image")
+                || deviceClass.equalsIgnoreCase("Bluetooth"))
+                continue;
+
+            juce::String label = hasFriendlyName ? juce::String(friendlyName) : juce::String(description);
+            if (label.isEmpty())
+                continue;
+
+            if (label.containsIgnoreCase("Root Hub")
+                || label.containsIgnoreCase("Host Controller")
+                || label.containsIgnoreCase("Composite Device")
+                || label.containsIgnoreCase("Camera")
+                || label.containsIgnoreCase("WebCam")
+                || label.containsIgnoreCase("UVC")
+                || label.containsIgnoreCase("IR")
+                || label.containsIgnoreCase("Bluetooth"))
+                continue;
+
+            result.addIfNotAlreadyThere("[USB] " + label);
+        }
+
+        SetupDiDestroyDeviceInfoList(deviceInfoSet);
+    }
+
+    result.sort(true);
+   #endif
+
+    return result;
 }

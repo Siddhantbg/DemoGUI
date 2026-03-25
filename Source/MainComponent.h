@@ -7,7 +7,8 @@
 #include <atomic>
 
 class MainComponent  : public juce::Component,
-                       private juce::AudioIODeviceCallback
+                       private juce::AudioIODeviceCallback,
+                       private juce::Timer
 {
 public:
     MainComponent();
@@ -30,6 +31,7 @@ private:
 
     juce::OwnedArray<ButtonComponent> tabs;
     std::unique_ptr<juce::ComboBox> topMenu;
+    std::unique_ptr<juce::ComboBox> comPortMenu;
 
     std::unique_ptr<HomePageView> in1Page;
     std::unique_ptr<HomePageView> in2Page;
@@ -67,6 +69,11 @@ private:
                                            const juce::AudioIODeviceCallbackContext& context) override;
     void audioDeviceAboutToStart (juce::AudioIODevice* device) override;
     void audioDeviceStopped() override;
+
+    void timerCallback() override;
+    void refreshComPortList();
+    juce::StringArray getConnectedComPorts() const;
+    juce::StringArray getConnectedUsbDevices() const;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

@@ -25,20 +25,55 @@ namespace CompressorGraph
 {
     inline void draw(juce::Graphics& g, const juce::Rectangle<int>& curveRect, const CompressorTransferParams& params)
     {
-        g.setColour(juce::Colours::black);
+        // Dark gradient background
+        juce::ColourGradient bgGrad(juce::Colour(0xff0a0f1a),
+                                    curveRect.getCentreX(), curveRect.getY(),
+                                    juce::Colour(0xff151d2a),
+                                    curveRect.getCentreX(), curveRect.getBottom(),
+                                    false);
+        g.setGradientFill(bgGrad);
         g.fillRect(curveRect);
-        g.setColour(juce::Colour(0xff8d6e63));
-        g.drawRect(curveRect, 1);
-        g.setColour(juce::Colour(0xff303844));
-
+        
+        // Glowing cyan border
+        g.setColour(juce::Colour(0xff00d9ff).withAlpha(0.8f));
+        g.drawRect(curveRect, 2);
+        
+        // Border glow effect
+        for (float i = 1.5f; i > 0.2f; i -= 0.5f)
+        {
+            g.setColour(juce::Colour(0xff00d9ff).withAlpha(0.06f / i));
+            g.drawRect(juce::Rectangle<int>(curveRect.getX() - (int)i, curveRect.getY() - (int)i,
+                                           curveRect.getWidth() + (int)(i*2), 
+                                           curveRect.getHeight() + (int)(i*2)), 1);
+        }
+        
+        // Grid lines with subtle glow
+        g.setColour(juce::Colour(0xff00d9ff).withAlpha(0.15f));
         for (int i = 1; i < 4; ++i)
         {
             g.drawVerticalLine(curveRect.getX() + i * curveRect.getWidth() / 4,
                                (float) curveRect.getY(),
                                (float) curveRect.getBottom());
             g.drawHorizontalLine(curveRect.getY() + i * curveRect.getHeight() / 4,
-                                 (float) curveRect.getX(),
-                                 (float) curveRect.getRight());
+                                (float) curveRect.getX(),
+                                (float) curveRect.getRight());
+        }
+        
+        // Diagonal reference line (1:1 no compression)
+        {
+            juce::Path refLine;
+            refLine.startNewSubPath((float)curveRect.getX(), (float)curveRect.getBottom());
+            refLine.lineTo((float)curveRect.getRight(), (float)curveRect.getY());
+            
+            // Reference line glow
+            for (float i = 2.0f; i > 0.3f; i -= 0.6f)
+            {
+                g.setColour(juce::Colour(0xff3aa76d).withAlpha(0.08f / i));
+                g.strokePath(refLine, juce::PathStrokeType(1.2f + i));
+            }
+            
+            g.setColour(juce::Colour(0xff3aa76d).withAlpha(0.4f));
+            g.strokePath(refLine, juce::PathStrokeType(1.0f));
         }
 
         const auto ratio = juce::jmax(1.0, params.ratio);
@@ -74,7 +109,36 @@ namespace CompressorGraph
             else        path.lineTo(x, y);
         }
 
-        g.setColour(juce::Colours::white);
-        g.strokePath(path, juce::PathStrokeType(2.0f));
+        // Draw thick glowing effect (multiple strokes for glow)
+        for (float i = 5.0f; i > 0.3f; i -= 0.8f)
+        {
+            g.setColour(juce::Colour(0xff00d9ff).withAlpha(0.12f / i));
+            g.strokePath(path, juce::PathStrokeType(2.0f + i));
+        }
+        
+        // Draw main bright curve (cyan)
+        g.setColour(juce::Colour(0xff00d9ff));
+        g.strokePath(path, juce::PathStrokeType(2.5f));
+        
+        // Threshold indicator line (vertical at threshold)
+        {
+            const auto threshNorm = juce::jlimit(0.0, 1.0, (params.thresholdDb - params.minDb) / dbRange);
+            const auto threshX = (float)(curveRect.getX() + threshNorm * curveRect.getWidth());
+            
+            // Glow
+            for (float i = 2.0f; i > 0.3f; i -= 0.5f)
+            {
+                g.setColour(juce::Colour(0xffff9f4a).withAlpha(0.08f / i));
+                g.drawVerticalLine((int)threshX,
+                                  (float)curveRect.getY() - i,
+                                  (float)curveRect.getBottom() + i);
+            }
+            
+            // Main line (warm orange)
+            g.setColour(juce::Colour(0xffff9f4a).withAlpha(0.6f));
+            g.drawVerticalLine((int)threshX,
+                              (float)curveRect.getY(),
+                              (float)curveRect.getBottom());
+        }
     }
 }

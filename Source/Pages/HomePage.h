@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include "../Components/CustomKnobLookAndFeel.h"
+#include "../Components/CustomSliderLookAndFeel.h"
 
 class HomePageView : public juce::Component,
                      private juce::Timer
@@ -52,6 +53,12 @@ private:
     static CustomKnobLookAndFeel& getCustomKnobLF()
     {
         static CustomKnobLookAndFeel customLF;
+        return customLF;
+    }
+
+    static CustomSliderLookAndFeel& getCustomSliderLF()
+    {
+        static CustomSliderLookAndFeel customLF;
         return customLF;
     }
 
@@ -110,6 +117,11 @@ private:
     void updateEqBandFromGraph(int bandIndex, juce::Point<float> position);
     juce::String formatEqFrequency(float frequency) const;
     void updateEqCursor();
+    float getOutputFilterResponseDb(float frequency) const;
+    float getOutputHpfCutoff() const;
+    float getOutputLpfCutoff() const;
+    int getOutputHpfOrder() const;
+    int getOutputLpfOrder() const;
 
     void timerCallback() override;
 

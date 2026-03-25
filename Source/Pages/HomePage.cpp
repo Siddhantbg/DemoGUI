@@ -37,7 +37,8 @@ HomePageView::HomePageView()
         auto* s = compSliders.add(new juce::Slider());
         setupVerticalSlider(*s, compMins[i], compMaxs[i], compDefaults[i]);
         s->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 48, 18);
-        s->onValueChange = [this] { repaint(); notifyStateChanged(); };
+        s->onValueChange = [this] { repaint(); notifyStateChanged(); }
+;
         addAndMakeVisible(s);
 
         auto* v = compValueLabels.add(new juce::Label());
@@ -64,6 +65,10 @@ HomePageView::HomePageView()
         fader->setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
         fader->setRange(-24.0, 24.0, 0.1);
         fader->setValue(0.0);
+        
+        // Apply custom slider look and feel
+        fader->setLookAndFeel(&getCustomSliderLF());
+        
         fader->setColour(juce::Slider::trackColourId, juce::Colour(0xff293241));
         fader->setColour(juce::Slider::thumbColourId, juce::Colour(0xff3b82f6));
         fader->setColour(juce::Slider::backgroundColourId, juce::Colour(0xff0f1720));
@@ -159,10 +164,13 @@ HomePageView::HomePageView()
     Filters::HighPass::initialise(hpfLabel, hpfSlopeBox, hpfFreqSlider);
     Filters::LowPass::initialise(lpfLabel, lpfSlopeSlider, lpfFreqSlider);
     Filters::DelayModule::initialise(outDelayLabel, outDelaySlider);
+
+    hpfSlopeBox.onChange = [this] { repaint(); notifyStateChanged(); };
+    lpfSlopeSlider.onValueChange = [this] { repaint(); notifyStateChanged(); };
+    lpfFreqSlider.onValueChange = [this] { repaint(); notifyStateChanged(); };
     outDelaySlider.onValueChange = [this] { notifyStateChanged(); };
 
     addAndMakeVisible(hpfLabel);
-    addAndMakeVisible(hpfSlopeBox);
     addAndMakeVisible(hpfFreqSlider);
     addAndMakeVisible(lpfLabel);
     addAndMakeVisible(lpfSlopeSlider);
@@ -250,7 +258,15 @@ juce::Point<float> HomePageView::getEqHandlePosition(int bandIndex) const
     const auto spectrumRect = getSpectrumRect();
     const auto frequency = eqCutoffs[(size_t) bandIndex];
     const auto qValue = (float) eqQKnob.getValue();
-    const auto totalDb = EQGraph::evaluateResponseDb(eqCutoffs, gains, qValue, frequency, (float) gainSlider.getValue());
+    const auto totalDb = EQGraph::evaluateResponseDb(eqCutoffs,
+                                                     gains,
+                                                     qValue,
+                                                     frequency,
+                                                     (float) gainSlider.getValue(),
+                                                     getOutputHpfCutoff(),
+                                                     getOutputHpfOrder(),
+                                                     getOutputLpfCutoff(),
+                                                     getOutputLpfOrder());
     return { EQGraph::xFromFrequency(spectrumRect, frequency), EQGraph::yFromDecibels(spectrumRect, totalDb) };
 }
 
@@ -302,7 +318,7 @@ void HomePageView::updateEqBandFromGraph(int bandIndex, juce::Point<float> posit
     const auto qValue = (float) eqQKnob.getValue();
     const auto preGainDb = (float) gainSlider.getValue();
 
-    float otherBandsContribution = preGainDb;
+    float otherBandsContribution = preGainDb + getOutputFilterResponseDb(newFrequency);
     for (int i = 0; i < numBands; ++i)
     {
         if (i == bandIndex)
@@ -402,7 +418,16 @@ void HomePageView::paint(juce::Graphics& g)
 
     const float qVal = (eqEnabled && !eqQBypButton.getToggleState()) ? (float) eqQKnob.getValue() : 1.0f;
     const float preGainDb = (float) gainSlider.getValue();
-    EQGraph::drawResponseCurve(g, spectrumRect, eqCutoffs, gains, qVal, preGainDb);
+    EQGraph::drawResponseCurve(g,
+                               spectrumRect,
+                               eqCutoffs,
+                               gains,
+                               qVal,
+                               preGainDb,
+                               getOutputHpfCutoff(),
+                               getOutputHpfOrder(),
+                               getOutputLpfCutoff(),
+                               getOutputLpfOrder());
 
     {
         juce::Graphics::ScopedSaveState saveState(g);
@@ -522,7 +547,7 @@ void HomePageView::resized()
     bypAllButton.setBounds(W - 84, bottomY + 4, 76, 24);
     eqOnButton.setBounds(W - 168, bottomY + 4, 80, 24);
 
-    const int reservedFilterH = outputMode ? juce::jmax(190, juce::jmin(240, bottomH * 48 / 100)) : 0;
+    const int reservedFilterH = outputMode ? juce::jmax(150, juce::jmin(200, bottomH * 40 / 100)) : 0;
     const int eqGridY = bottomY + 30;
     const int eqGridH = outputMode ? juce::jmax(130, bottomH - reservedFilterH - 38)
                                    : bottomH - 34;
@@ -534,7 +559,7 @@ void HomePageView::resized()
     const int knobH = outputMode ? juce::jmax(74, eqGridH * 32 / 100)
                                  : juce::jmax(30, eqGridH * 28 / 100);
     const int labelH = 16;
-    const int bypH = 18;
+    const int bypH = 14;
 
     for (int i = 0; i < numBands; ++i)
     {
@@ -549,7 +574,8 @@ void HomePageView::resized()
         cy += knobH;
         eqFreqValueLabels[i]->setBounds(cx + 2, cy, colW - 4, labelH);
         cy += labelH + 2;
-        eqBypButtons[i]->setBounds(cx, cy, colW, bypH);
+        const int bypInsetX = juce::jmax(4, colW / 6);
+        eqBypButtons[i]->setBounds(cx + bypInsetX, cy, juce::jmax(24, colW - (2 * bypInsetX)), bypH);
     }
 
     {
@@ -559,48 +585,42 @@ void HomePageView::resized()
         cy += knobH;
         eqQValueLabel.setBounds(cx + 2, cy, colW - 4, labelH);
         cy += labelH + 2;
-        eqQBypButton.setBounds(cx, cy, colW, bypH);
+        const int qBypInsetX = juce::jmax(4, colW / 6);
+        eqQBypButton.setBounds(cx + qBypInsetX, cy, juce::jmax(24, colW - (2 * qBypInsetX)), bypH);
     }
 
     if (outputMode)
     {
-        auto filterStrip = juce::Rectangle<int>(eqX, bottomY + bottomH - reservedFilterH,
-                                                eqW, reservedFilterH - 8).reduced(8, 4);
-        const int targetFilterW = eqW * 76 / 100;
-        const int filterPanelW = juce::jmin(filterStrip.getWidth(), juce::jmax(520, targetFilterW));
-        auto filterArea = filterStrip.removeFromRight(juce::jmax(0, filterPanelW));
+        auto filterArea = juce::Rectangle<int>(eqX, bottomY + bottomH - reservedFilterH,
+                                               eqW, reservedFilterH - 8).reduced(16, 6);
 
-        const int titleH = 28;
-        const int dropH = 34;
-        const int bottomPad = 8;
-        const int knobAreaH = juce::jmax(126, filterArea.getHeight() - titleH - dropH - bottomPad);
-        auto knobArea = filterArea.removeFromTop(knobAreaH);
-        filterArea.removeFromTop(6);
-        auto dropArea = filterArea.removeFromTop(dropH);
+        const int titleH = 22;
+        const int knobTopPad = 2;
+        const int rowGap = juce::jlimit(8, 20, filterArea.getWidth() / 30);
 
-        const int columnGap = 22;
-        const int usableKnobW = juce::jmax(3, knobArea.getWidth() - 2 * columnGap);
-        const int columnW = juce::jmax(1, usableKnobW / 3);
+        const int columnW = juce::jmax(1, (filterArea.getWidth() - (2 * rowGap)) / 3);
+        const int rowW = 3 * columnW + 2 * rowGap;
+        const int rowX = filterArea.getX() + (filterArea.getWidth() - rowW) / 2;
 
-        auto hpfCol = juce::Rectangle<int>(knobArea.getX(), knobArea.getY(), columnW, knobArea.getHeight());
-        auto lpfCol = juce::Rectangle<int>(hpfCol.getRight() + columnGap, knobArea.getY(), columnW, knobArea.getHeight());
-        auto delayCol = juce::Rectangle<int>(lpfCol.getRight() + columnGap, knobArea.getY(), columnW, knobArea.getHeight());
+        auto hpfCol = juce::Rectangle<int>(rowX, filterArea.getY(), columnW, filterArea.getHeight());
+        auto lpfCol = juce::Rectangle<int>(hpfCol.getRight() + rowGap, filterArea.getY(), columnW, filterArea.getHeight());
+        auto delayCol = juce::Rectangle<int>(lpfCol.getRight() + rowGap, filterArea.getY(), columnW, filterArea.getHeight());
 
+        // Place labels above each dial.
         hpfLabel.setBounds(hpfCol.removeFromTop(titleH));
         lpfLabel.setBounds(lpfCol.removeFromTop(titleH));
         outDelayLabel.setBounds(delayCol.removeFromTop(titleH));
 
-        lpfSlopeSlider.setBounds(hpfCol.reduced(8, 0));
-        lpfFreqSlider.setBounds(lpfCol.reduced(8, 0));
-        outDelaySlider.setBounds(delayCol.reduced(8, 0));
+        hpfCol.removeFromTop(knobTopPad);
+        lpfCol.removeFromTop(knobTopPad);
+        delayCol.removeFromTop(knobTopPad);
 
-        const int dropWidth = juce::jmax(1, juce::jmin(220, columnW - 8));
-        hpfSlopeBox.setBounds(hpfLabel.getX() + (columnW - dropWidth) / 2,
-                              dropArea.getY(),
-                              dropWidth,
-                              dropH);
+        const int knobInsetX = juce::jmax(10, columnW / 10);
+        const int knobInsetY = juce::jmax(10, filterArea.getHeight() / 8);
 
-        hpfFreqSlider.setBounds({});
+        lpfSlopeSlider.setBounds(hpfCol.reduced(knobInsetX, knobInsetY));
+        lpfFreqSlider.setBounds(lpfCol.reduced(knobInsetX, knobInsetY));
+        outDelaySlider.setBounds(delayCol.reduced(knobInsetX, knobInsetY));
     }
 }
 
@@ -616,7 +636,7 @@ void HomePageView::setOutputMode(bool isOutput)
     delaySlider.setVisible(!outputMode);
 
     hpfLabel.setVisible(outputMode);
-    hpfSlopeBox.setVisible(outputMode);
+    hpfSlopeBox.setVisible(false);
     hpfFreqSlider.setVisible(false);
     lpfLabel.setVisible(outputMode);
     lpfSlopeSlider.setVisible(outputMode);
@@ -634,6 +654,10 @@ void HomePageView::setupVerticalSlider(juce::Slider& s, double min, double max, 
     s.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 46, 18);
     s.setRange(min, max, 0.1);
     s.setValue(val);
+    
+    // Apply custom slider look and feel
+    s.setLookAndFeel(&getCustomSliderLF());
+    
     s.setColour(juce::Slider::trackColourId, juce::Colour(0xff293241));
     s.setColour(juce::Slider::thumbColourId, juce::Colour(0xff3b82f6));
     s.setColour(juce::Slider::backgroundColourId, juce::Colour(0xff111827));
@@ -662,6 +686,50 @@ void HomePageView::setupRotaryKnob(juce::Slider& s, double min, double max, doub
     s.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::black);
     s.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
     s.setColour(juce::Slider::textBoxOutlineColourId, juce::Colour(0xff5d6670));
+}
+
+float HomePageView::getOutputFilterResponseDb(float frequency) const
+{
+    return EQGraph::evaluateFilterDb(frequency,
+                                     getOutputHpfCutoff(),
+                                     getOutputHpfOrder(),
+                                     getOutputLpfCutoff(),
+                                     getOutputLpfOrder());
+}
+
+float HomePageView::getOutputHpfCutoff() const
+{
+    if (!outputMode)
+        return 0.0f;
+
+    // First output knob (stored in lpfSlopeSlider by current layout) is used as HPF cutoff.
+    return (float) lpfSlopeSlider.getValue();
+}
+
+float HomePageView::getOutputLpfCutoff() const
+{
+    if (!outputMode)
+        return EQGraph::maxFrequency;
+
+    return (float) lpfFreqSlider.getValue();
+}
+
+int HomePageView::getOutputHpfOrder() const
+{
+    if (!outputMode)
+        return 0;
+
+    // Fixed to 12 dB/oct order now that the HPF dropdown is hidden.
+    return 1;
+}
+
+int HomePageView::getOutputLpfOrder() const
+{
+    if (!outputMode)
+        return 0;
+
+    // Fixed LPF order for graph representation.
+    return 2;
 }
 
 HomePageView::LinkState HomePageView::getLinkState() const

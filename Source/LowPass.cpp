@@ -35,7 +35,7 @@ namespace Filters::LowPass
             // Apply custom knob look and feel
             s.setLookAndFeel(&getCustomKnobLF());
             
-            // Add log scaling for frequency knob
+            // Add log scaling for frequency knobs
             if (isFreq)
                 s.setSkewFactorFromMidPoint(1000.0);
             
@@ -48,7 +48,9 @@ namespace Filters::LowPass
             s.setColour(juce::Slider::textBoxOutlineColourId, juce::Colour(0xff5d6670));
         };
 
-        setupKnob(slopeSlider, 1.0, 12.0, 4.0, false);
+        // First knob in output section (under HPF) acts as HPF cutoff frequency.
+        setupKnob(slopeSlider, 20.0, 1200.0, 80.0, true);
+        // Second knob (under LPF) acts as LPF cutoff frequency.
         setupKnob(freqSlider, 20.0, 20000.0, 20000.0, true);
     }
 
